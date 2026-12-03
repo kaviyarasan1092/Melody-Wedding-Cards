@@ -17,16 +17,27 @@ declare global {
   var _mongoClientPromise: Promise<MongoClient> | undefined;
 }
 
+// Hides the password so the URL is safe to print in logs.
+function maskUri(uri: string): string {
+  return uri.replace(/\/\/([^:@/]+):[^@]*@/, "//$1:****@");
+}
+
 function createClientPromise(): Promise<MongoClient> {
-  const client = new MongoClient(resolveUri());
+  const uri = resolveUri();
+  const safeUri = maskUri(uri);
+  console.log(`[MongoDB] NODE_ENV=${process.env.NODE_ENV} connecting to ${safeUri}`);
+
+  const client = new MongoClient(uri);
   return client
     .connect()
     .then((connectedClient) => {
-      console.log("MongoDB connected");
+      console.log(`[MongoDB] connected to ${safeUri}`);
       return connectedClient;
     })
     .catch((error) => {
-      console.error("MongoDB connection error:", error);
+      console.error(`[MongoDB] connection error for ${safeUri}:`, error);
+      // Clear the cache so the next request retries instead of reusing the failure.
+      global._mongoClientPromise = undefined;
       throw error;
     });
 }
