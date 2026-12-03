@@ -1,25 +1,51 @@
 import nodemailer, { type Transporter } from "nodemailer";
 
-let transporter: Transporter | null = null;
+declare global {
+  var _smtpTransporter: Transporter | undefined;
+}
 
+function isSmtpConfigured() {
+  return Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+}
+
+// One pooled transporter for the whole server process, like the MongoDB
+// client: the SMTP connection (TCP + TLS + login) is opened once and reused
+// for every OTP instead of being set up again for each email.
 function getTransporter(): Transporter | null {
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    return null;
-  }
+  if (!isSmtpConfigured()) return null;
 
-  if (!transporter) {
-    transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT ?? 587),
-      secure: Number(process.env.SMTP_PORT) === 465,
-      auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
-      },
-    });
-  }
+  return (global._smtpTransporter ??= nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT ?? 587),
+    secure: Number(process.env.SMTP_PORT) === 465,
+    auth: {
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS,
+    },
+    pool: true,
+    maxConnections: 2,
+    // Fail fast instead of nodemailer's 2-minute defaults when the SMTP
+    // server is unreachable (e.g. the host blocks outbound SMTP).
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
+  }));
+}
 
-  return transporter;
+/** Checks the SMTP login once at server startup and logs the result. */
+export async function verifySmtp(): Promise<void> {
+  const smtp = getTransporter();
+  if (!smtp) {
+    console.log("[SMTP] not configured — OTP codes will be printed to the log");
+    return;
+  }
+  const started = Date.now();
+  try {
+    await smtp.verify();
+    console.log(`[SMTP] ready (${process.env.SMTP_HOST}) in ${Date.now() - started}ms`);
+  } catch (error) {
+    console.error(`[SMTP] verify failed after ${Date.now() - started}ms:`, error);
+  }
 }
 
 export async function sendOtpEmail(email: string, code: string) {
@@ -30,6 +56,7 @@ export async function sendOtpEmail(email: string, code: string) {
     return;
   }
 
+  const started = Date.now();
   await smtp.sendMail({
     from: process.env.SMTP_FROM || '"Melody Cards" <no-reply@melodycards.local>',
     to: email,
@@ -44,4 +71,5 @@ export async function sendOtpEmail(email: string, code: string) {
       </div>
     `,
   });
+  console.log(`[OTP] email sent to ${email} in ${Date.now() - started}ms`);
 }

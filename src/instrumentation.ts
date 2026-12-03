@@ -5,6 +5,11 @@ export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
   const { connectDb } = await import("@/lib/mongodb");
+  const { verifySmtp } = await import("@/lib/auth/mailer");
+
+  // Not awaited: logs whether SMTP login works without delaying startup.
+  void verifySmtp();
+
   try {
     await connectDb();
   } catch {
