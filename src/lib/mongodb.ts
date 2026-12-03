@@ -42,13 +42,19 @@ function createClientPromise(): Promise<MongoClient> {
     });
 }
 
-// Created on first use (not at import) so `next build` doesn't need a DB.
-// Cached across hot-reloads in dev and across invocations in prod, so we
-// don't open a new connection per request.
+// One shared client for the whole server process. It is stored on `global`
+// so the startup hook (src/instrumentation.ts), every route, and dev
+// hot-reloads all reuse the same connection pool instead of reconnecting.
 function getClientPromise(): Promise<MongoClient> {
   return (global._mongoClientPromise ??= createClientPromise());
 }
 
+/** Opens the shared connection. Called once at server startup. */
+export async function connectDb(): Promise<void> {
+  await getClientPromise();
+}
+
+/** Returns the database from the already-open shared connection. */
 export async function getDb(): Promise<Db> {
   const client = await getClientPromise();
   return client.db();

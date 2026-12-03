@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { getBrowseSummary } from "@/lib/data";
 import { FUNCTIONS, RELIGIONS } from "@/lib/taxonomy";
@@ -47,6 +48,9 @@ function GroupHeading({
 }
 
 export default async function CategoriesPage() {
+  // Render per request so counts come from the live DB, not a build-time
+  // snapshot (the Railway DB isn't reachable during the build).
+  await connection();
   const summary = await getBrowseSummary();
   const tileFor = (group: keyof typeof summary, slug: string) =>
     summary[group].find((t) => t.slug === slug);
