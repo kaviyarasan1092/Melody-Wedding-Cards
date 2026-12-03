@@ -1,9 +1,14 @@
 // Sets up MongoDB indexes and seeds starter categories.
-// Run with: npm run seed
-import "dotenv/config";
+// Run with: npm run seed (dev DB) or npm run seed:prod (production DB)
+import nextEnv from "@next/env";
 import { MongoClient } from "mongodb";
 
-const uri = process.env.MONGODB_URI ?? "mongodb://localhost:27017/melody-cards";
+// Load .env.development / .env.production the same way Next.js does.
+const isDev = process.env.NODE_ENV !== "production";
+nextEnv.loadEnvConfig(process.cwd(), isDev);
+
+const uri = process.env.MONGODB_URI;
+if (!uri) throw new Error("MONGODB_URI is not set");
 
 const STARTER_CATEGORIES = [
   {
@@ -33,7 +38,7 @@ async function main() {
   await client.connect();
   const db = client.db();
 
-  console.log(`Connected to ${uri}`);
+  console.log(`Connected to ${uri.replace(/\/\/[^@]*@/, "//***@")}`);
 
   await db.collection("categories").createIndex({ slug: 1 }, { unique: true });
   await db.collection("cards").createIndex({ category_id: 1 });
