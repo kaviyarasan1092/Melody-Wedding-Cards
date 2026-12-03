@@ -8,7 +8,16 @@ declare global {
 
 function createClientPromise(): Promise<MongoClient> {
   const client = new MongoClient(uri);
-  return client.connect();
+  return client
+    .connect()
+    .then((connectedClient) => {
+      console.log("MongoDB connected");
+      return connectedClient;
+    })
+    .catch((error) => {
+      console.error("MongoDB connection error:", error);
+      throw error;
+    });
 }
 
 // Cache the client promise across hot-reloads in dev and across lambda
